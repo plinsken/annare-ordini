@@ -1,6 +1,6 @@
 // Gabriele, and managers allowed to manage people (only staff whose shops and departments are all within their own).
 // GET list; POST {nome, sedi, reparti} add staff; POST {persona, azione:'codice'|'telefono-perso'}; DELETE ?persona= remove.
-// POST {persona, azione:'modifica', sedi, reparti, ruolo, approva, gestisce}: ruolo and rights from Gabriele only.
+// POST {persona, azione:'modifica', sedi, reparti, ruolo, approva, gestisce, cassa}: ruolo and rights from Gabriele only (cassa optional).
 // Anything that hands out power (making a manager, a right on, wider access for a manager, a code for a manager) first answers
 // {conferma, sfida, opzioni}; the same request runs after POST {azione:'conferma', sfida, risposta} with a fresh Face ID.
 import { entrata, revoca } from './_sessioni.js';
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   const FUORI = 'Puoi dare solo sedi e reparti che hai anche tu.';
 
   if (req.method === 'GET') {
-    const righe = await q(`SELECT p.id, p.nome, p.ruolo, p.puo_approvare AS approva, p.puo_gestire AS gestisce, p.sedi, p.reparti,
+    const righe = await q(`SELECT p.id, p.nome, p.ruolo, p.puo_approvare AS approva, p.puo_gestire AS gestisce, p.puo_cassa AS cassa, p.sedi, p.reparti,
         EXISTS (SELECT 1 FROM passkey k WHERE k.persona_id = p.id) AS passkey,
         EXISTS (SELECT 1 FROM dispositivi d WHERE d.persona_id = p.id) AS pin,
         EXISTS (SELECT 1 FROM dispositivi d WHERE d.persona_id = p.id AND d.bloccato IS NOT NULL) AS bloccato,
@@ -39,8 +39,8 @@ export default async function handler(req, res) {
   }
   const conferma = async () => {
     const opzioni = await opzioniAccesso(e.s, await q(`SELECT id, trasporti FROM passkey WHERE persona_id = $1`, [io.id]));
-    const { persona, azione, ruolo, approva, gestisce, sedi, reparti } = b;
-    return res.status(200).json({ conferma: true, sfida: await salvaSfida('persone', opzioni.challenge, io.id, { persona, azione, ruolo, approva, gestisce, sedi, reparti }), opzioni });
+    const { persona, azione, ruolo, approva, gestisce, cassa, sedi, reparti } = b;
+    return res.status(200).json({ conferma: true, sfida: await salvaSfida('persone', opzioni.challenge, io.id, { persona, azione, ruolo, approva, gestisce, cassa, sedi, reparti }), opzioni });
   };
 
   if (req.method === 'POST' && b.nome !== undefined) {
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
   }
 
   const pid = Number(req.method === 'DELETE' ? req.query?.persona : b.persona);
-  const [p] = Number.isInteger(pid) ? await q(`SELECT id, ruolo, puo_approvare, puo_gestire, sedi, reparti FROM persone WHERE id = $1 AND rimossa IS NULL`, [pid]) : [];
+  const [p] = Number.isInteger(pid) ? await q(`SELECT id, ruolo, puo_approvare, puo_gestire, puo_cassa, sedi, reparti FROM persone WHERE id = $1 AND rimossa IS NULL`, [pid]) : [];
   if (!p) return res.status(404).json({ errore: 'Persona non trovata.' });
 
   const codice = req.method === 'POST' && b.azione === 'codice';
@@ -77,23 +77,23 @@ export default async function handler(req, res) {
     const acc = leggiAccesso(b);
     if (!acc) return res.status(400).json({ errore: 'Scegli almeno una sede e un reparto.' });
     if (!admin) {
-      if (b.ruolo !== undefined || b.approva !== undefined || b.gestisce !== undefined) return res.status(403).json({ errore: 'Solo Gabriele può cambiare i ruoli.' });
+      if (b.ruolo !== undefined || b.approva !== undefined || b.gestisce !== undefined || b.cassa !== undefined) return res.status(403).json({ errore: 'Solo Gabriele può cambiare i ruoli.' });
       if (!dentro(acc, io)) return res.status(403).json({ errore: FUORI });
       await q(`UPDATE persone SET sedi = $2, reparti = $3 WHERE id = $1`, [pid, acc.sedi, acc.reparti]);
       await registra(io.id, 'accesso-cambiato', { persona: pid, ...acc });
       return res.status(200).json({ ok: true });
     }
-    if (!['staff', 'manager'].includes(b.ruolo) || typeof b.approva !== 'boolean' || typeof b.gestisce !== 'boolean')
+    if (!['staff', 'manager'].includes(b.ruolo) || typeof b.approva !== 'boolean' || typeof b.gestisce !== 'boolean' || (b.cassa !== undefined && typeof b.cassa !== 'boolean'))
       return res.status(400).json({ errore: 'Richiesta non valida.' });
-    const manager = b.ruolo === 'manager', approva = manager && b.approva, gestisce = manager && b.gestisce;
+    const manager = b.ruolo === 'manager', approva = manager && b.approva, gestisce = manager && b.gestisce, cassa = b.cassa ?? p.puo_cassa;
     const daPiu = (manager && p.ruolo !== 'manager') || (approva && !p.puo_approvare) || (gestisce && !p.puo_gestire) || (manager && !dentro(acc, p));
     if (daPiu && !confermato) return conferma();
-    const passi = [[`UPDATE persone SET ruolo = $2, puo_approvare = $3, puo_gestire = $4, sedi = $5, reparti = $6 WHERE id = $1`, [pid, b.ruolo, approva, gestisce, acc.sedi, acc.reparti]]];
+    const passi = [[`UPDATE persone SET ruolo = $2, puo_approvare = $3, puo_gestire = $4, sedi = $5, reparti = $6, puo_cassa = $7 WHERE id = $1`, [pid, b.ruolo, approva, gestisce, acc.sedi, acc.reparti, cassa]]];
     // A new role means a new login length; managers log in with a passkey only, so PIN phones stop working.
     if (b.ruolo !== p.ruolo) passi.push([`DELETE FROM sessioni WHERE persona_id = $1`, [pid]]);
     if (manager) passi.push([`DELETE FROM dispositivi WHERE persona_id = $1`, [pid]]);
     await tx(passi);
-    await registra(io.id, 'ruolo-cambiato', { persona: pid, ruolo: b.ruolo, approva, gestisce, ...acc });
+    await registra(io.id, 'ruolo-cambiato', { persona: pid, ruolo: b.ruolo, approva, gestisce, cassa, ...acc });
     return res.status(200).json({ ok: true });
   }
 

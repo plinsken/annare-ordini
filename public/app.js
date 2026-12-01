@@ -3,8 +3,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const breve = s => s.slice(8, 10) + "/" + s.slice(5, 7);
 const WA = window.SimpleWebAuthnBrowser;
-let DATI = {}, SEDI = [];
-const st = {nome:"", ruolo:"", approva:false, gestisce:false, sedi:null, reparti:null, prova:false, sede:"", reparto:"", q:{}, aperte:{}, altroNome:"", altroQ:"", note:"", modifica:null, modificaSettimana:"", dopo:"", mie:[]};
+let DATI = {}, SEDI = [], PAGAMENTI = [];
+const st = {nome:"", ruolo:"", approva:false, gestisce:false, cassa:false, sedi:null, reparti:null, prova:false, sede:"", reparto:"", q:{}, aperte:{}, altroNome:"", altroQ:"", note:"", modifica:null, modificaSettimana:"", dopo:"", mie:[]};
 function salva(){try{localStorage.setItem("annare-ordini",JSON.stringify({sede:st.sede}))}catch(e){}}
 try{const v=JSON.parse(localStorage.getItem("annare-ordini")||"{}");st.sede=v.sede||""}catch(e){}
 
@@ -24,7 +24,7 @@ function scelte(el,lista,att,on){el.innerHTML=lista.map(([v,s])=>`<button class=
   el.querySelectorAll("button").forEach(b=>b.onclick=()=>{on(b.dataset.v);el.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))})}
 function inizio(){
   $("#nome").textContent=st.nome;
-  $("#vai-gestione").hidden=!(st.approva||st.gestisce);
+  $("#vai-gestione").hidden=!(st.approva||st.gestisce);$("#blocco-cassa").hidden=!st.cassa;
   // Only the shops and departments this person may order for; with just one, it is already chosen.
   const sedi=SEDI.filter(s=>!st.sedi||st.sedi.includes(s)),reparti=Object.keys(DATI).filter(r=>!st.reparti||st.reparti.includes(r));
   if(!sedi.includes(st.sede))st.sede=sedi.length===1?sedi[0]:"";
@@ -42,14 +42,15 @@ function inizio(){
 async function sessione(){
   const r = await api("/api/sessione");
   st.prova = !!r.d.prova; $(".prova").hidden = !st.prova;
-  if (r.ok) { Object.assign(st, {nome: r.d.nome, ruolo: r.d.ruolo, approva: !!r.d.approva, gestisce: !!r.d.gestisce, sedi: r.d.sedi ?? null, reparti: r.d.reparti ?? null}); return dopoAccesso(); }
+  if (r.ok) { Object.assign(st, {nome: r.d.nome, ruolo: r.d.ruolo, approva: !!r.d.approva, gestisce: !!r.d.gestisce, cassa: !!r.d.cassa, sedi: r.d.sedi ?? null, reparti: r.d.reparti ?? null}); return dopoAccesso(); }
   if (r.status === 401) { vai(r.d.dispositivo ? "pin" : "accesso"); $("#err-pin").textContent = r.d.bloccato ? "Telefono bloccato. Chiedi un nuovo codice a Gabriele." : ""; }
   else if (r.status) { $("#err-accesso").textContent = r.d.errore || "Servizio non disponibile."; vai("accesso"); }
 }
 function dopoAccesso(){
   inizio();
   if ((st.approva || st.gestisce) && location.hash === "#gestione") return apriGestione();
-  if (!st.dopo && st.unico) return apriLista();
+  // Cashiers land on the menu, where the chiusura cassa is.
+  if (!st.dopo && st.unico && !st.cassa) return apriLista();
   vai(st.dopo || "inizio"); st.dopo = "";
 }
 // The session route also says which rights this person has.
@@ -118,7 +119,7 @@ $("#f-pin").onsubmit = async e => {
   if (!r.ok) { err.textContent = r.d.errore || "PIN sbagliato."; return; }
   entrato(r.d);
 };
-$("#esci").onclick = async () => { await api("/api/sessione", "DELETE"); Object.assign(st, {nome: "", ruolo: "", approva: false, gestisce: false, sedi: null, reparti: null}); sessione(); };
+$("#esci").onclick = async () => { await api("/api/sessione", "DELETE"); Object.assign(st, {nome: "", ruolo: "", approva: false, gestisce: false, cassa: false, sedi: null, reparti: null}); sessione(); };
 
 // ---- New or edited request ----
 function apriLista(){
@@ -234,7 +235,7 @@ $("#vai-mie-2").onclick=mie;
 
 // ---- Start ----
 (async()=>{
-  try{const c=await (await fetch("prodotti.json")).json();DATI=c.reparti;SEDI=c.sedi}catch(e){$("#err-inizio").textContent="Non riesco a caricare i prodotti. Controlla la connessione."}
+  try{const c=await (await fetch("prodotti.json")).json();DATI=c.reparti;SEDI=c.sedi;PAGAMENTI=c.pagamenti||[]}catch(e){$("#err-inizio").textContent="Non riesco a caricare i prodotti. Controlla la connessione."}
   inizio();
   for(const v of ["#v-accesso","#v-attiva","#v-pin"])$(v).prepend($("#v-inizio .logo").cloneNode(true));
   sessione();

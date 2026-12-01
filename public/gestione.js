@@ -59,7 +59,7 @@ async function caricaPersone(){
   if (errore(r)) return;
   g.persone = Object.fromEntries(r.d.map(p => [p.id, p]));
   // The server says whom I may act on (p.puoi): Gabriele everyone else, a manager staff within their own access.
-  $("#g-persone").innerHTML = r.d.map(p => `<div class="riga" data-persona="${p.id}" data-nome="${esc(p.nome)}"><span class="nome">${esc(p.nome)}<span class="dett">${RUOLO(p)}${p.ruolo === "admin" ? "" : esc(testoDove(p)) + " · "}${LOGIN[p.accesso]}${p.bloccato ? " · PIN bloccato" : ""}</span></span>${p.puoi ? `<span class="azioni"><button class="indietro" data-azione="codice">Codice</button><button class="indietro" data-azione="telefono-perso">Perso</button><button class="indietro" data-azione="rimuovi">Togli</button><button class="indietro" data-azione="modifica">Modifica</button></span>` : ""}</div>`).join("");
+  $("#g-persone").innerHTML = r.d.map(p => `<div class="riga" data-persona="${p.id}" data-nome="${esc(p.nome)}"><span class="nome">${esc(p.nome)}<span class="dett">${RUOLO(p)}${p.ruolo === "admin" ? "" : esc(testoDove(p)) + " · "}${LOGIN[p.accesso]}${p.cassa && p.ruolo !== "admin" ? " · cassa" : ""}${p.bloccato ? " · PIN bloccato" : ""}</span></span>${p.puoi ? `<span class="azioni"><button class="indietro" data-azione="codice">Codice</button><button class="indietro" data-azione="telefono-perso">Perso</button><button class="indietro" data-azione="rimuovi">Togli</button><button class="indietro" data-azione="modifica">Modifica</button></span>` : ""}</div>`).join("");
 }
 function RUOLO(p){
   if (p.ruolo === "admin") return "Gestione · ";
@@ -93,6 +93,7 @@ function editor(riga, p){
   const admin = st.ruolo === "admin";
   const casella = (c, testo, dett, on) => `<label class="riga"><span class="nome">${testo}${dett ? `<span class="dett">${dett}</span>` : ""}</span><input type="checkbox" data-c="${c}"${on ? " checked" : ""} style="width:22px;height:22px;accent-color:var(--pomodoro)"></label>`;
   riga.insertAdjacentHTML("afterend", `<div class="scheda" data-editor="${p.id}"><p class="etichetta">${esc(p.nome)}</p><p class="nota">Può ordinare per:</p>${sceltaDove(p, false)}` +
+    (admin ? `<div class="scelte" style="margin-top:14px">` + casella("cassa", "Chiusura cassa", "per le sue sedi; ti arriva per email ogni notte", p.cassa) + `</div>` : "") +
     (admin ? `<div class="scelte" style="margin-top:14px">` + casella("manager", "Responsabile", "entra solo con Face ID o impronta", p.ruolo === "manager") +
     casella("approva", "Approva ordini", "delle sue sedi e dei suoi reparti", p.approva) + casella("gestisce", "Gestisce persone", "solo lo staff delle sue sedi e dei suoi reparti", p.gestisce) +
     `</div><p class="nota">Dare un ruolo o un permesso a un responsabile chiede il tuo Face ID.</p>` : "") +
@@ -105,7 +106,7 @@ function editor(riga, p){
     e.target.disabled = true; $("#err-gest").textContent = "";
     try {
       const dati = {persona: p.id, azione: "modifica", sedi: letti(ed, "sedi"), reparti: letti(ed, "reparti")};
-      if (admin) Object.assign(dati, {ruolo: c("manager").checked ? "manager" : "staff", approva: c("approva").checked, gestisce: c("gestisce").checked});
+      if (admin) Object.assign(dati, {ruolo: c("manager").checked ? "manager" : "staff", approva: c("approva").checked, gestisce: c("gestisce").checked, cassa: c("cassa").checked});
       const r = await conConferma(dati);
       if (r) caricaPersone();
     } finally { e.target.disabled = false; }
@@ -139,6 +140,10 @@ $("#g-persone").addEventListener("click", async e => {
   caricaPersone();
 });
 $("#vai-gestione").onclick = apriGestione;
+$("#g-cassa").onclick = async () => {
+  const r = await api("/api/cassa", "POST", {prova: true});
+  if (!errore(r)) { $("#g-cassa-testo").hidden = false; $("#g-cassa-testo").textContent = r.d.testo || "Nessuna email: ne è già partita una nelle ultime 12 ore."; }
+};
 $("#g-chiudi").onclick = async () => {
   if (!confirm("Chiudere adesso la settimana? (solo nella versione di prova)")) return;
   const r = await api("/api/chiusura", "POST", {});

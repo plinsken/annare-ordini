@@ -24,7 +24,7 @@ export async function creaSessione(persona) {
 export async function chi(req, res) {
   const token = leggiCookie(req, 'sessione');
   if (!token) return null;
-  const [p] = await q(`SELECT p.id, p.nome, p.ruolo, p.puo_approvare, p.puo_gestire, p.sedi, p.reparti, s.scade < now() + interval '29 days' AS vecchia
+  const [p] = await q(`SELECT p.id, p.nome, p.ruolo, p.puo_approvare, p.puo_gestire, p.puo_cassa, p.sedi, p.reparti, s.scade < now() + interval '29 days' AS vecchia
     FROM sessioni s JOIN persone p ON p.id = s.persona_id
     WHERE s.token_hash = $1 AND s.scade > now() AND p.rimossa IS NULL`, [sha(token)]);
   if (!p) return null;
@@ -36,6 +36,7 @@ export async function chi(req, res) {
   const potere = d => p.ruolo === 'admin' || (p.ruolo === 'manager' && d);
   const tutto = p.ruolo === 'admin';
   return { id: p.id, nome: p.nome, ruolo: p.ruolo, approva: potere(p.puo_approvare), gestisce: potere(p.puo_gestire),
+    cassa: tutto || p.puo_cassa,
     sedi: tutto ? null : p.sedi, reparti: tutto ? null : p.reparti };
 }
 
@@ -54,7 +55,7 @@ export const revoca = personaId => tx([
 ]);
 
 // Common start of every route. Returns null after answering when the request can't go on.
-// serve: 'nessuno' (no login), 'persona', 'approva' (approve orders), 'gestisce' (manage people).
+// serve: 'nessuno' (no login), 'persona', 'approva' (approve orders), 'gestisce' (manage people), 'cassa' (send the chiusura cassa).
 export async function entrata(req, res, serve = 'persona') {
   res.setHeader('Cache-Control', 'no-store');
   const s = sito();

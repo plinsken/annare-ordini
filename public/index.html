@@ -89,6 +89,11 @@ textarea.campo{min-height:84px;resize:vertical}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .chip{border:1.5px solid var(--forno);background:transparent;color:var(--forno);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--forno);color:var(--latte)}
+.due{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.importo{display:block}.importo span{display:block;font-size:13px;color:var(--muto);margin:12px 0 4px}
+.importo input{text-align:right;font-variant-numeric:tabular-nums}
+#k-riep b{font-variant-numeric:tabular-nums;white-space:nowrap}#k-riep .forte b{font-family:"Instrument Serif",serif;font-weight:400;font-size:26px}
+.piu-soldi{color:#24502f}.meno-soldi{color:var(--deep)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -154,6 +159,10 @@ textarea.campo{min-height:84px;resize:vertical}
   <div class="scelte" id="reparti"></div>
   </div>
   <p class="errore" id="err-inizio" role="alert"></p>
+  <div id="blocco-cassa" hidden>
+  <p class="etichetta">Cassa</p>
+  <div class="scelte"><button class="scelta" id="vai-cassa">Chiusura cassa<small>a fine turno</small></button></div>
+  </div>
   <p class="etichetta">Già inviate</p>
   <div class="scelte">
     <button class="scelta" id="vai-mie">Le mie richieste<small>cambia o annulla</small></button>
@@ -202,6 +211,36 @@ textarea.campo{min-height:84px;resize:vertical}
   <div id="mie"></div>
 </section>
 
+<section class="vista" id="v-cassa" aria-labelledby="t-cassa">
+  <div class="testa"><button class="indietro" data-vai="inizio">Menu</button><span class="chi" id="chi-cassa"></span></div>
+  <h1 id="t-cassa">Chiusura <em>cassa</em></h1>
+  <p class="lead">Compila a fine turno e invia. Gli importi si scrivono con la virgola, per esempio 1845,56.</p>
+  <div class="ok" id="k-fatto" hidden></div>
+  <form id="f-cassa" novalidate>
+    <div id="k-dove"><p class="etichetta">Sede</p><div class="scelte" id="k-sedi"></div></div>
+    <div class="due">
+      <label class="importo"><span>Data</span><input class="campo" id="k-giorno" type="date"></label>
+      <label class="importo"><span>Coperti</span><input class="campo" id="k-coperti" inputmode="numeric" maxlength="4" placeholder="0"></label>
+    </div>
+    <p class="etichetta">Turno</p>
+    <div class="scelte due" id="k-turni"></div>
+    <p class="etichetta">Incasso</p>
+    <div class="due">
+      <label class="importo"><span>A) Incasso</span><input class="campo" id="k-incasso" inputmode="decimal" placeholder="0,00"></label>
+      <label class="importo"><span>B) Chiusura fiscale</span><input class="campo" id="k-fisc" inputmode="decimal" placeholder="0,00"></label>
+    </div>
+    <p class="etichetta">Pagamenti</p>
+    <div class="due" id="k-pag"></div>
+    <p class="etichetta">Contanti</p>
+    <label class="importo"><span>In cassa (contanti contati)</span><input class="campo" id="k-cassa" inputmode="decimal" placeholder="0,00"></label>
+    <label class="importo"><span>Note (es. versamento banca)</span><textarea class="campo" id="k-nota" maxlength="500"></textarea></label>
+    <div class="scheda" aria-live="polite"><p class="etichetta">Riepilogo</p><div class="scelte" id="k-riep"></div></div>
+    <p class="errore" id="err-cassa" role="alert"></p>
+    <p class="nota">Gabriele la riceve per email ogni notte. Se sbagli, rimandala: sostituisce quella di prima.</p>
+    <div class="barra"><div class="dentro"><button class="pill" id="k-invia">Invia la chiusura</button></div></div>
+  </form>
+</section>
+
 <section class="vista" id="v-gestione" aria-labelledby="t-gest">
   <div class="testa"><button class="indietro" data-vai="inizio">Indietro</button><span class="chi" id="chi-gest"></span></div>
   <h1 id="t-gest">Gestione <em>ordini</em></h1>
@@ -221,12 +260,13 @@ textarea.campo{min-height:84px;resize:vertical}
   <p class="etichetta">Approvati di recente</p>
   <div class="scelte" id="g-recenti"></div>
   </div>
-  <div id="g-prova" hidden><p class="etichetta">Solo nella versione di prova</p><button class="pill chiara" id="g-chiudi">Chiudi la settimana ora</button></div>
+  <div id="g-prova" hidden><p class="etichetta">Solo nella versione di prova</p><button class="pill chiara" id="g-chiudi">Chiudi la settimana ora</button> <button class="pill chiara" id="g-cassa">Prova l'email della cassa</button><pre class="nota" id="g-cassa-testo" style="white-space:pre-wrap" hidden></pre></div>
 </section>
 </div>
 
 <script src="simplewebauthn.umd.min.js" defer></script>
 <script src="app.js" defer></script>
 <script src="gestione.js" defer></script>
+<script src="cassa.js" defer></script>
 </body>
 </html>

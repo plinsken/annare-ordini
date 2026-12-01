@@ -33,7 +33,7 @@ test('making a manager needs Gabriele\'s Face ID; rights start off and apply at 
   assert.equal((await ruolo(g, m, 'manager')).code, 200);
   assert.equal((await chiama(sessione, 'GET', undefined, {}, m.jar)).code, 401, 'new role, new login');
   assert.equal((await entraPasskey(m.auth, m.jar)).code, 200);
-  assert.deepEqual(await io(m), { nome: 'Marta', ruolo: 'manager', approva: false, gestisce: false, sedi: null, reparti: null, prova: true });
+  assert.deepEqual(await io(m), { nome: 'Marta', ruolo: 'manager', approva: false, gestisce: false, cassa: false, sedi: null, reparti: null, prova: true });
   assert.equal((await chiama(ordini, 'GET', undefined, {}, m.jar)).code, 403);
   assert.equal((await chiama(persone, 'GET', undefined, {}, m.jar)).code, 403);
 

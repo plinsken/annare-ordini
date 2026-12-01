@@ -50,3 +50,11 @@ END $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS registro_blocca ON registro;
 CREATE TRIGGER registro_blocca BEFORE UPDATE OR DELETE ON registro
   FOR EACH ROW EXECUTE FUNCTION registro_solo_aggiunte();
+-- Chiusura cassa (2026-12-01): a right Gabriele ticks per person, for that person's shops. One closing per shop, day and shift;
+-- sending it again replaces it and it goes out again in the next nightly email. Amounts in cents.
+ALTER TABLE persone ADD COLUMN IF NOT EXISTS puo_cassa boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS cassa (
+  id serial PRIMARY KEY, persona_id int NOT NULL REFERENCES persone(id), sede text NOT NULL, giorno date NOT NULL,
+  turno text NOT NULL CHECK (turno IN ('Pranzo','Sera')), coperti int, importi jsonb NOT NULL, nota text NOT NULL DEFAULT '',
+  creata timestamptz NOT NULL DEFAULT now(), modificata timestamptz, email_inviata timestamptz,
+  UNIQUE (sede, giorno, turno));

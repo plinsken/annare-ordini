@@ -3,6 +3,14 @@
     "Regina Margherita",
     "Bianconi"
   ],
+  "pagamenti": [
+    "Pos 1",
+    "The Fork pay",
+    "Glovo",
+    "Satispay",
+    "Ticket",
+    "Sospesi"
+  ],
   "reparti": {
     "Pizzeria": {
       "Farine e lievito": [

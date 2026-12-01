@@ -12,6 +12,7 @@ Staff ordering app for the two pizzerias. Gabriele built the front end (prototyp
 - **Friday 16:02:** a Vercel cron closes the week, sums the requests per sede and reparto, and sends **one** email to `ORDINI_A` with a link, no details.
 - **Access by shop and department:** each person orders only for the shops and departments Gabriele ticks (when adding them, or later with Modifica). A manager who can approve sees and approves only those orders; a manager who manages people acts only on staff within their own access and gives only what they have. People added before 2026-11-25 keep full access. Access is stored by name: renaming a shop or department in `prodotti.json` takes it away from people until Gabriele ticks it again.
 - **Managers ("Responsabile"):** Gabriele can make a person a manager in Gestione (Modifica) and switch two rights on or off: approve orders, and manage people (staff only). Making a manager, giving a right, wider access for a manager, or a code for a manager asks for Gabriele's Face ID. Managers log in with a passkey only, for 12 hours. Only Gabriele makes managers.
+- **Chiusura cassa:** people Gabriele ticks (Gestione > Modifica > Chiusura cassa) send the end-of-shift cash closing for their own shops from "Chiusura cassa" on the start page. One per shop, day and shift; sending it again replaces it. Every night at 03:00 UTC (04:00 or 05:00 in Rome) a cron emails `ORDINI_A` everything that arrived since the last email (a replaced one comes again marked CORRETTA), or "nessuna ricevuta". Payment types are the `pagamenti` list in `prodotti.json`. On prova, Gestione has "Prova l'email della cassa" to see the text.
 - **Approval:** Gabriele opens Gestione, can change quantities or remove lines, and approves with Face ID. The approved order goes as a PDF to `ORDINI_A`. Everything is logged.
 
 ## Files
@@ -62,7 +63,7 @@ Only the branch `prova` gets a working preview, at its fixed Vercel branch link,
 
 ## Per Gabriele
 
-- Prodotti e sedi sono in `public/prodotti.json`. Testi e grafica in `public/index.html`. Il funzionamento è in `public/app.js` (staff) e `public/gestione.js` (la tua sezione).
+- Prodotti, sedi e tipi di pagamento della chiusura cassa (`pagamenti`) sono in `public/prodotti.json`. Testi e grafica in `public/index.html`. Il funzionamento è in `public/app.js` (staff) e `public/gestione.js` (la tua sezione).
 - Ogni modifica su `main` va online da sola su ordini.annarepizzeria.com in circa un minuto. Per provare prima, lavora sul branch `prova`: ha il suo link fisso e un database di prova. Lì entri con un codice di prova che ti dà Tom, non partono email e in Gestione c'è "Chiudi la settimana ora".
 - Se cambi un file in `public/`, alza il numero in `CACHE` dentro `public/sw.js` (es. `v3` → `v4`), altrimenti i telefoni continuano a vedere la versione vecchia.
 - Se togli o rinomini un prodotto, le richieste già fatte restano come erano.

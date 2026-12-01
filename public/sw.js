@@ -1,5 +1,5 @@
-const CACHE="annare-ordini-v9";
-const FILE=["./","index.html","app.js","gestione.js","simplewebauthn.umd.min.js","prodotti.json","manifest.webmanifest","icona-192.png","icona-512.png","icona-180.png"];
+const CACHE="annare-ordini-v10";
+const FILE=["./","index.html","app.js","gestione.js","cassa.js","simplewebauthn.umd.min.js","prodotti.json","manifest.webmanifest","icona-192.png","icona-512.png","icona-180.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILE)));self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))));self.clients.claim()});
 // Network first, cached copy when offline. Only good responses are cached.
