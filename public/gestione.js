@@ -20,11 +20,11 @@ async function caricaOrdini(){
   g.ordini = r.d.da_approvare; g.q = {};
   for (const o of g.ordini) g.q[o.id] = o.righe.map(x => x.q);
   $("#g-ordini").innerHTML = g.ordini.length ? g.ordini.map(schedaOrdine).join("") : `<p class="vuoto">Nessun ordine da approvare.</p>`;
-  $("#g-recenti").innerHTML = r.d.recenti.length ? r.d.recenti.map(o => `<div class="riga"><span class="nome">${esc(o.reparto)}, ${esc(o.sede)}<span class="dett">venerdì ${breve(o.settimana)} · ${o.stato === "approvato" ? "approvato" : "non approvato"}</span></span>${o.stato === "approvato" ? `<a class="indietro" href="/api/ordini?pdf=${o.id}">Scarica PDF</a>` : ""}</div>`).join("") : `<p class="vuoto">Ancora nessuno.</p>`;
+  $("#g-recenti").innerHTML = r.d.recenti.length ? r.d.recenti.map(o => `<div class="riga"><span class="nome">${esc(o.reparto)}, ${esc(o.sede)}<span class="dett">${giorno(o.settimana)} ${breve(o.settimana)} · ${o.stato === "approvato" ? "approvato" : "non approvato"}</span></span>${o.stato === "approvato" ? `<a class="indietro" href="/api/ordini?pdf=${o.id}">Scarica PDF</a>` : ""}</div>`).join("") : `<p class="vuoto">Ancora nessuno.</p>`;
 }
 const valore = q => q === null ? "—" : q;
 function schedaOrdine(o){
-  return `<div class="scheda" data-ordine="${o.id}"><p class="etichetta">${esc(o.reparto)}, ${esc(o.sede)} · venerdì ${breve(o.settimana)}</p><div class="scelte">` +
+  return `<div class="scheda" data-ordine="${o.id}"><p class="etichetta">${esc(o.reparto)}, ${esc(o.sede)} · ${giorno(o.settimana)} ${breve(o.settimana)}</p><div class="scelte">` +
     o.righe.map((x, i) => `<div class="riga${g.q[o.id][i] === 0 ? "" : " scelto"}" data-i="${i}"><span class="nome">${esc(x.nome)}<span class="dett">${esc([x.formato, x.chi.map(c => c.nome + " " + (c.q ?? "da indicare")).join(", ")].filter(Boolean).join(" · "))}</span></span><span class="passo"><button class="meno" aria-label="Togli uno">−</button><output>${valore(g.q[o.id][i])}</output><button class="piu" aria-label="Aggiungi uno">+</button></span></div>`).join("") +
     `</div>${o.note.map(n => `<p class="nota">${esc(n.nome)}: ${esc(n.nota)}</p>`).join("")}<button class="pill" data-approva style="width:100%;margin-top:14px">Approva con Face ID</button></div>`;
 }

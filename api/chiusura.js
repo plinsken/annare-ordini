@@ -1,10 +1,11 @@
-// GET (Vercel cron, Bearer CRON_SECRET): closes every week whose Friday 16:00 has passed, sends the one weekly email, cleans old data.
-// POST (Gabriele, prova only): "chiudi la settimana ora", closes open weeks without waiting for Friday.
+// GET (Vercel cron, Bearer CRON_SECRET): closes every order whose deadline (Tuesday 17:00, Friday 16:00) has passed,
+// sends one email per close, cleans old data.
+// POST (prova only): "chiudi la settimana ora", closes the next open order without waiting.
 import { timingSafeEqual } from 'node:crypto';
 import { entrata, sha } from './_sessioni.js';
 import { sito } from './_sito.js';
 import { consolida } from './_consolida.js';
-import { scadenza, dataBreve } from './_settimana.js';
+import { scadenza, dataBreve, giorno } from './_settimana.js';
 import { invia } from './_email.js';
 import { registra } from './_registro.js';
 import { adesso } from './richieste.js';
@@ -16,7 +17,9 @@ export async function chiudi(ora, { forza = false } = {}) {
   const aperte = (await q(`SELECT DISTINCT r.settimana::text AS s FROM richieste r
     WHERE r.annullata IS NULL AND NOT EXISTS (SELECT 1 FROM settimane x WHERE x.settimana = r.settimana) ORDER BY 1`)).map(r => r.s);
   const chiuse = [];
-  for (const s of aperte.filter(s => forza || scadenza(s).getTime() + MARGINE <= ora.getTime())) {
+  const da = aperte.filter(s => scadenza(s).getTime() + MARGINE <= ora.getTime());
+  if (forza && !da.length && aperte.length) da.push(aperte[0]);
+  for (const s of da) {
     const richieste = await q(`SELECT r.id, p.nome, r.sede, r.reparto, r.righe, r.nota FROM richieste r JOIN persone p ON p.id = r.persona_id
       WHERE r.settimana = $1 AND r.annullata IS NULL ORDER BY r.id`, [s]);
     const ordini = consolida(richieste);
@@ -32,15 +35,15 @@ export async function chiudi(ora, { forza = false } = {}) {
   return { chiuse, email };
 }
 
-// The one weekly email. Claimed first so two runs can't both send it.
+// The email for a close. Claimed first so two runs can't both send it.
 async function avvisa() {
   const prese = (await q(`UPDATE settimane SET email_inviata = now() WHERE email_inviata IS NULL RETURNING settimana::text AS s`)).map(r => r.s).sort();
   if (!prese.length) return false;
   const [{ n }] = await q(`SELECT count(*)::int n FROM ordini WHERE stato = 'da_approvare'`);
   const ultima = prese.at(-1);
   const ok = await invia({
-    subject: 'Ordine della settimana pronto, da approvare',
-    text: `L'ordine di venerdì ${dataBreve(ultima)} è chiuso.\nOrdini da approvare: ${n}.\n\nApri l'app: ${sito()?.origin ?? 'https://ordini.annarepizzeria.com'}/#gestione\n`,
+    subject: `Ordine di ${giorno(ultima)} pronto, da approvare`,
+    text: `L'ordine di ${giorno(ultima)} ${dataBreve(ultima)} è chiuso.\nOrdini da approvare: ${n}.\n\nApri l'app: ${sito()?.origin ?? 'https://ordini.annarepizzeria.com'}/#gestione\n`,
     chiave: 'settimana-' + ultima,
   });
   if (ok === false) {

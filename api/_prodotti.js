@@ -2,6 +2,8 @@
 import prodotti from '../public/prodotti.json' with { type: 'json' };
 
 export const MAX_Q = 99;
+// Categories that also go in the Tuesday order ("Altro" never does: the app can't tell what it is).
+export const martedi = (reparto, cat, catalogo = prodotti) => !!catalogo.martedi?.[reparto]?.includes(cat);
 
 // Access by shop and department: {sedi, reparti}, each a list of names or null for all of them.
 export const dove = (a, sede, reparto) => (!a.sedi || a.sedi.includes(sede)) && (!a.reparti || a.reparti.includes(reparto));

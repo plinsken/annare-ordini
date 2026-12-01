@@ -2,8 +2,12 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const breve = s => s.slice(8, 10) + "/" + s.slice(5, 7);
+// Orders are named by the day they close: Tuesday 17:00 (fruit and veg, arriving Wednesday) or Friday 16:00.
+const giorno = s => new Date(s + "T12:00:00Z").getUTCDay() === 2 ? "martedì" : "venerdì";
+const chiude = s => giorno(s) === "martedì" ? "martedì alle 17:00" : "venerdì alle 16:00";
+const arriva = s => giorno(s) === "martedì" ? "mercoledì" : "sabato";
 const WA = window.SimpleWebAuthnBrowser;
-let DATI = {}, SEDI = [], PAGAMENTI = [];
+let DATI = {}, SEDI = [], PAGAMENTI = [], MARTEDI = {};
 const st = {nome:"", ruolo:"", approva:false, gestisce:false, cassa:false, sedi:null, reparti:null, prova:false, sede:"", reparto:"", q:{}, aperte:{}, altroNome:"", altroQ:"", note:"", modifica:null, modificaSettimana:"", dopo:"", mie:[]};
 function salva(){try{localStorage.setItem("annare-ordini",JSON.stringify({sede:st.sede}))}catch(e){}}
 try{const v=JSON.parse(localStorage.getItem("annare-ordini")||"{}");st.sede=v.sede||""}catch(e){}
@@ -129,12 +133,16 @@ function apriLista(){
   $("#chi-lista").textContent=st.nome+", "+st.sede;
   $("#cerca").value="";lista();vai("lista");
 }
-$("#vai-lista").onclick=()=>{ if(!st.nome)return sessione(); apriLista(); };
+// For one-shop staff this button reads "Nuova richiesta", so it never continues an edit left open.
+$("#vai-lista").onclick=()=>{ if(!st.nome)return sessione(); if(st.unico&&st.modifica)pulisci(); apriLista(); };
 
 function lista(){
   const f=$("#cerca").value.trim().toLowerCase();
   const cats=DATI[st.reparto];let html="";
+  // Editing a Tuesday request: only the Tuesday categories, no "Altro".
+  $("#blocco-altro").hidden=!!st.soloMartedi;
   for(const c in cats){
+    if(st.soloMartedi&&!(MARTEDI[st.reparto]||[]).includes(c))continue;
     const prod=cats[c].filter(p=>!f||p[0].toLowerCase().includes(f)||(p[1]||"").toLowerCase().includes(f));
     if(!prod.length)continue;
     const n=cats[c].filter(p=>st.q[key(c,p[0])]>0).length;
@@ -177,7 +185,7 @@ $("#vai-riepilogo").onclick=()=>{
 };
 $("#note").oninput=e=>st.note=e.target.value.trim();
 
-function pulisci(){st.q={};st.aperte={};st.altroNome=st.altroQ=st.note="";st.modifica=null;st.modificaSettimana="";$("#altro-nome").value=$("#altro-q").value=$("#note").value=""}
+function pulisci(){st.soloMartedi=false;st.q={};st.aperte={};st.altroNome=st.altroQ=st.note="";st.modifica=null;st.modificaSettimana="";$("#altro-nome").value=$("#altro-q").value=$("#note").value=""}
 $("#invia").onclick=async()=>{
   const g=scelti(),btn=$("#invia"),err=$("#err-riep");
   if(!g.length){err.textContent="Aggiungi almeno un prodotto prima di inviare.";return}
@@ -191,10 +199,11 @@ $("#invia").onclick=async()=>{
     const r=await api(st.modifica?"/api/richieste?id="+st.modifica:"/api/richieste",st.modifica?"PUT":"POST",corpo);
     if(r.status===401){st.dopo="riepilogo";return sessione()}
     if(!r.ok){err.textContent=(r.d.errore||"Non sono riuscito a salvare.")+(st.modifica?"":" La richiesta non è partita.");return}
-    const settimana=r.d.settimana||st.modificaSettimana;
+    const parti=r.d.parti||[{settimana:st.modificaSettimana}];
     $("#t-fatto em").textContent=st.modifica?"modificata":"salvata";
     $("#fatto-num").textContent=st.reparto+", "+st.sede+".";
-    $("#fatto-msg").textContent="Entra nell'ordine di venerdì "+breve(settimana)+'. Puoi cambiarla o annullarla da "Le mie richieste" fino a venerdì alle 16:00.';
+    const due=parti.length>1;
+    $("#fatto-msg").textContent=parti.map((p,i)=>(due?(i===0?"Verdura, erbe e frutta: ":"Il resto: "):"")+"ordine di "+giorno(p.settimana)+" "+breve(p.settimana)+", arriva "+arriva(p.settimana)+".").join(" ")+' Puoi cambiarla o annullarla da "Le mie richieste" fino a quando l\'ordine si chiude ('+parti.map(p=>chiude(p.settimana)).join(", ")+").";
     pulisci();vai("fatto");
   }finally{btn.disabled=false;btn.textContent=testo}
 };
@@ -212,8 +221,8 @@ async function mie(){
   const {settimana,aperte,passate}=r.d;st.mie=aperte;
   $("#mie-scadenza").textContent="Ordine di venerdì "+breve(settimana)+": si chiude venerdì alle 16:00.";
   let h=aperte.length?"":`<p class="vuoto">Nessuna richiesta aperta.</p>`;
-  for(const a of aperte)h+=`<div class="scheda"><p class="etichetta">${esc(a.reparto)}, ${esc(a.sede)} · venerdì ${breve(a.settimana)}</p><div class="scelte">${righeMie(a.righe)}</div>${a.nota?`<p class="nota">${esc(a.nota)}</p>`:""}<div class="azioni">${puoOrdinare(a)?`<button class="indietro" data-modifica="${a.id}">Modifica</button>`:""}<button class="indietro" data-annulla="${a.id}">Annulla</button></div></div>`;
-  if(passate.length){h+=`<p class="etichetta">Settimane chiuse</p>`;for(const p of passate)h+=`<div class="scheda"><p class="etichetta">${esc(p.reparto)}, ${esc(p.sede)} · venerdì ${breve(p.settimana)}</p><p class="nota"><b>${ESITO[p.esito]}</b></p><div class="scelte">${righeMie(p.righe)}</div></div>`}
+  for(const a of aperte)h+=`<div class="scheda"><p class="etichetta">${esc(a.reparto)}, ${esc(a.sede)} · ${giorno(a.settimana)} ${breve(a.settimana)}</p><div class="scelte">${righeMie(a.righe)}</div>${a.nota?`<p class="nota">${esc(a.nota)}</p>`:""}<div class="azioni">${puoOrdinare(a)?`<button class="indietro" data-modifica="${a.id}">Modifica</button>`:""}<button class="indietro" data-annulla="${a.id}">Annulla</button></div></div>`;
+  if(passate.length){h+=`<p class="etichetta">Settimane chiuse</p>`;for(const p of passate)h+=`<div class="scheda"><p class="etichetta">${esc(p.reparto)}, ${esc(p.sede)} · ${giorno(p.settimana)} ${breve(p.settimana)}</p><p class="nota"><b>${ESITO[p.esito]}</b></p><div class="scelte">${righeMie(p.righe)}</div></div>`}
   $("#mie").innerHTML=h;
 }
 function caricaRichiesta(r){
@@ -221,7 +230,7 @@ function caricaRichiesta(r){
   const spariti=[];
   for(const l of r.righe){if(l.cat==="Altro"){st.altroNome=l.nome;st.altroQ=l.q==null?"":String(l.q)}else if((DATI[r.reparto]?.[l.cat]||[]).some(p=>p[0]===l.nome)){st.q[key(l.cat,l.nome)]=l.q;st.aperte[l.cat]=true}else spariti.push(l.nome)}
   if(spariti.length)alert((spariti.length===1?spariti[0]+" non è più in lista":spariti.join(", ")+" non sono più in lista")+". Aggiungilo di nuovo o scrivilo in \"Altro prodotto\", altrimenti con il salvataggio sparisce dalla richiesta.");
-  st.note=r.nota||"";st.modifica=r.id;st.modificaSettimana=r.settimana;
+  st.note=r.nota||"";st.modifica=r.id;st.modificaSettimana=r.settimana;st.soloMartedi=giorno(r.settimana)==="martedì";
   $("#altro-nome").value=st.altroNome;$("#altro-q").value=st.altroQ;$("#note").value=st.note;
   inizio();apriLista();
 }
@@ -235,7 +244,7 @@ $("#vai-mie-2").onclick=mie;
 
 // ---- Start ----
 (async()=>{
-  try{const c=await (await fetch("prodotti.json")).json();DATI=c.reparti;SEDI=c.sedi;PAGAMENTI=c.pagamenti||[]}catch(e){$("#err-inizio").textContent="Non riesco a caricare i prodotti. Controlla la connessione."}
+  try{const c=await (await fetch("prodotti.json")).json();DATI=c.reparti;SEDI=c.sedi;MARTEDI=c.martedi||{};PAGAMENTI=c.pagamenti||[]}catch(e){$("#err-inizio").textContent="Non riesco a caricare i prodotti. Controlla la connessione."}
   inizio();
   for(const v of ["#v-accesso","#v-attiva","#v-pin"])$(v).prepend($("#v-inizio .logo").cloneNode(true));
   sessione();

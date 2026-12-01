@@ -5,7 +5,7 @@ import { entrata } from './_sessioni.js';
 import { opzioniAccesso, verificaAccesso, salvaSfida, prendiSfida } from './_passkey.js';
 import { creaPdf } from './_pdf.js';
 import { invia } from './_email.js';
-import { dataBreve } from './_settimana.js';
+import { dataBreve, giorno } from './_settimana.js';
 import { MAX_Q, dove } from './_prodotti.js';
 import { registra } from './_registro.js';
 import { q } from './_db.js';
@@ -87,8 +87,8 @@ export default async function handler(req, res) {
   try {
   const pdf = Buffer.from(await pdfOrdine(fatto, io.nome)).toString('base64');
   inviata = await invia({
-    subject: `Ordine ${o.reparto}, ${o.sede}, venerdì ${dataBreve(o.settimana)}`,
-    text: `Ordine approvato da ${io.nome}.\nSede: ${o.sede}\nReparto: ${o.reparto}\nSettimana: venerdì ${dataBreve(o.settimana)}\n\nIl PDF è in allegato.`,
+    subject: `Ordine ${o.reparto}, ${o.sede}, ${giorno(o.settimana)} ${dataBreve(o.settimana)}`,
+    text: `Ordine approvato da ${io.nome}.\nSede: ${o.sede}\nReparto: ${o.reparto}\nOrdine di: ${giorno(o.settimana)} ${dataBreve(o.settimana)}\n\nIl PDF è in allegato.`,
     attachments: [{ filename: `Ordine ${o.reparto} ${o.id}.pdf`, content: pdf }],
     chiave: 'ordine-' + o.id,
   });

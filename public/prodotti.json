@@ -1,4 +1,7 @@
 {
+  "martedi": {
+    "Cucina": ["Verdura", "Erbe aromatiche", "Frutta"]
+  },
   "sedi": [
     "Regina Margherita",
     "Bianconi"

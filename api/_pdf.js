@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { PDFDocument, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { dataBreve } from './_settimana.js';
+import { dataBreve, giorno } from './_settimana.js';
 
 // Literal paths so Vercel's file tracing bundles them (vercel.json also lists api/_fonti).
 let risorse;
@@ -39,7 +39,7 @@ export async function creaPdf(o) {
     y = H - M - lh - 12; pg.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: C.pom }); y -= 14;
     if (prima) {
       y -= 26; t('Ordine ', M, y, F.s, 34, C.ink); t(o.reparto.toLowerCase(), M + F.s.widthOfTextAtSize('Ordine ', 34), y, F.si, 34, C.pom); y -= 24;
-      [['Sede', o.sede], ['Reparto', o.reparto], ['Settimana', 'venerdì ' + dataBreve(o.settimana)], ['Approvato da', o.approvatoDa]].forEach(([a, b]) => { et(a, M, y); t(b, M + 92, y, F.r, 10); y -= 15; });
+      [['Sede', o.sede], ['Reparto', o.reparto], ['Ordine di', giorno(o.settimana) + ' ' + dataBreve(o.settimana)], ['Approvato da', o.approvatoDa]].forEach(([a, b]) => { et(a, M, y); t(b, M + 92, y, F.r, 10); y -= 15; });
       y -= 14;
     }
     intestaTabella();

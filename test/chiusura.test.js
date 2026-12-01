@@ -32,7 +32,7 @@ test('nothing before 16:01, then one order per sede+reparto and one email withou
   assert.deepEqual(ordini.map(o => o.sede + '/' + o.reparto), ['Bianconi/Pizzeria', 'Regina Margherita/Bar'], 'cancelled request ignored');
   assert.equal(ordini[0].righe[0].q, 5);
   assert.equal(email.length, 1);
-  assert.equal(email[0].subject, 'Ordine della settimana pronto, da approvare');
+  assert.equal(email[0].subject, 'Ordine di venerdì pronto, da approvare');
   assert.match(email[0].text, /https:\/\/ordini\.annarepizzeria\.com\/#gestione/);
   assert.match(email[0].text, /da approvare: 2/);
   assert.doesNotMatch(email[0].text + email[0].subject, /Brie|Anna|Bruno|Caffè/);

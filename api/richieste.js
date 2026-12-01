@@ -1,9 +1,10 @@
-// Staff requests. POST new; PUT/DELETE ?id= own request until its Friday 16:00; GET own requests (open and recent).
+// Staff requests. POST new (split: Tuesday categories go in the next order that closes, the rest on Friday);
+// PUT/DELETE ?id= own request until its order closes; GET own requests (open and recent).
 import { entrata } from './_sessioni.js';
-import { valida, dove } from './_prodotti.js';
-import { settimanaDi, settimanaDopo, scadenza } from './_settimana.js';
+import { valida, dove, martedi } from './_prodotti.js';
+import { settimanaDi, martediDi, settimanaDopo, scadenza, giorno } from './_settimana.js';
 import { registra } from './_registro.js';
-import { q } from './_db.js';
+import { q, tx } from './_db.js';
 
 // Tests set globalThis.__ora to move the clock.
 export const adesso = () => globalThis.__ora?.() ?? new Date();
@@ -11,10 +12,14 @@ const APERTA = `NOT EXISTS (SELECT 1 FROM settimane s WHERE s.settimana = $1::da
 const CHIUSA = "Questa richiesta è già nell'ordine chiuso.";
 const FUORI = { errore: 'Non puoi ordinare per questa sede o questo reparto.' };
 
-// The week a new request goes into. It is the next one when this week was closed early (prova button).
-export async function settimanaAperta(ora = adesso()) {
-  const w = settimanaDi(ora);
-  return (await q(`SELECT 1 FROM settimane WHERE settimana = $1`, [w])).length ? settimanaDopo(w) : w;
+// The order a new request goes into: the next Friday, or for Tuesday categories whichever closes first.
+// An order closed early (prova button) is skipped for the same day a week later.
+export async function settimanaAperta(ora = adesso(), veloce = false) {
+  const aperta = async w => (await q(`SELECT 1 FROM settimane WHERE settimana = $1`, [w])).length ? settimanaDopo(w) : w;
+  const ven = await aperta(settimanaDi(ora));
+  if (!veloce) return ven;
+  const mar = await aperta(martediDi(ora));
+  return mar < ven ? mar : ven;
 }
 
 export default async function handler(req, res) {
@@ -28,12 +33,18 @@ export default async function handler(req, res) {
     const v = valida(req.body);
     if (v.errore) return res.status(400).json(v);
     if (!dove(e.persona, v.sede, v.reparto)) return res.status(403).json(FUORI);
-    const w = await settimanaAperta();
-    const [r] = await q(`INSERT INTO richieste (persona_id, settimana, sede, reparto, righe, nota)
-      SELECT $2, $1::date, $3, $4, $5, $6 WHERE ${APERTA} RETURNING id`, [w, io, v.sede, v.reparto, JSON.stringify(v.righe), v.nota]);
-    if (!r) return res.status(409).json({ errore: "L'ordine di questa settimana è già chiuso. Riprova: la richiesta andrà nella prossima." });
-    await registra(io, 'richiesta-creata', { richiesta: r.id });
-    return res.status(200).json({ id: r.id, settimana: w });
+    const ven = await settimanaAperta(), mar = await settimanaAperta(adesso(), true);
+    const svelte = v.righe.filter(r => martedi(v.reparto, r.cat)), resto = v.righe.filter(r => !martedi(v.reparto, r.cat));
+    const parti = mar === ven || !svelte.length ? [[ven, v.righe]] : [[mar, svelte], ...(resto.length ? [[ven, resto]] : [])];
+    const fatte = await tx(parti.map(([w, righe]) => [`INSERT INTO richieste (persona_id, settimana, sede, reparto, righe, nota)
+      SELECT $2, $1::date, $3, $4, $5, $6 WHERE ${APERTA} RETURNING id`, [w, io, v.sede, v.reparto, JSON.stringify(righe), v.nota]]));
+    if (fatte.some(r => !r.length)) {
+      await q(`DELETE FROM richieste WHERE id = ANY($1::int[])`, [fatte.flat().map(r => r.id)]);
+      return res.status(409).json({ errore: "L'ordine si è appena chiuso. Riprova: la richiesta andrà nel prossimo." });
+    }
+    const out = parti.map(([settimana], i) => ({ id: fatte[i][0].id, settimana }));
+    for (const p of out) await registra(io, 'richiesta-creata', { richiesta: p.id });
+    return res.status(200).json({ ...out[0], parti: out });
   }
 
   if (req.method !== 'PUT' && req.method !== 'DELETE') return res.status(405).end();
@@ -47,6 +58,8 @@ export default async function handler(req, res) {
     const v = valida(req.body);
     if (v.errore) return res.status(400).json(v);
     if (!dove(e.persona, v.sede, v.reparto)) return res.status(403).json(FUORI);
+    if (giorno(r.settimana) === 'martedì' && v.righe.some(l => !martedi(v.reparto, l.cat)))
+      return res.status(400).json({ errore: "Nell'ordine del martedì vanno solo verdura, erbe aromatiche e frutta. Il resto mandalo con una nuova richiesta." });
     fatta = await q(`UPDATE richieste SET sede = $3, reparto = $4, righe = $5, nota = $6, modificata = now()
       WHERE id = $2 AND ${APERTA} RETURNING id`, [r.settimana, id, v.sede, v.reparto, JSON.stringify(v.righe), v.nota]);
   } else {
